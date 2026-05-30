@@ -1,23 +1,24 @@
 active_status = :active
 
+adult? = fn age -> age >= 18 end
+
 fun =
   fn value ->
-    case value do
-      %{status: ^active_status} -> :active
-      %{status: _other_status} -> :inactive
+    cond do
+      value == active_status -> :active
+      is_integer(value) && adult?.(value) -> :adult
+      is_integer(value) -> :minor
 
-      %{age: nil} -> :age_missing
-      %{age: age} when is_integer(age) and age >= 18 -> :adult
-      %{age: age} when is_integer(age) -> :minor
 
-      _ -> :default
+      true -> :default
       end
     end
 
-IO.inspect(fun.(%{status: :active}))
-IO.inspect(fun.(%{status: :some_other_status}))
-IO.inspect(fun.(%{age: nil}))
-IO.inspect(fun.(%{age: 18}))
-IO.inspect(fun.(%{age: 17}))
+#IO.inspect(fun.(%{status: :active}))
+#IO.inspect(fun.(%{status: :some_other_status}))
+#IO.inspect(fun.(%{age: nil}))
+#IO.inspect(fun.(%{age: 18}))
+#IO.inspect(fun.(%{age: 17}))
+IO.inspect(fun.(17))
 
-IO.inspect(fun.(nil))
+#IO.inspect(fun.(nil))
