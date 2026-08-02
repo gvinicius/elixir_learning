@@ -15,8 +15,10 @@ def parse(tokens, level = 0)
   return factor(tokens) if level == PRECEDENCE.size
 
   value = parse(tokens, level + 1)
-  while PRECEDENCE[level].include?(tokens.first)
-    operator = tokens.shift
+  # A "(" where an operator belongs means multiply: "(2-0)(6/2)" is "(2-0)*(6/2)".
+  implicit = level == PRECEDENCE.size - 1
+  while PRECEDENCE[level].include?(tokens.first) || (implicit && tokens.first == "(")
+    operator = tokens.first == "(" ? "*" : tokens.shift
     right = parse(tokens, level + 1)
     value = case operator
             when "+" then value + right
