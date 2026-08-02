@@ -2,57 +2,34 @@
 #
 #   Calculator.calculate("2 + 3 * (4 - 1) / 2")  # => 7
 #
-# Numbers are kept as Rational while parsing, so intermediate steps stay exact
-# ("1 / 2 * 4" is 2, not 0), and the final result is rounded to an Integer.
+# Subtraction is just adding a negated term and division is just multiplying by
+# a reciprocal, so each level collects its atoms and reduces them at the end.
 module Calculator
   module_function
 
   def calculate(source)
-    tokens = source.scan(%r{\d+|[-+*/()]|\S})
-    value = expression(tokens)
-    raise ArgumentError, "unexpected #{tokens.first.inspect}" if tokens.any?
-
-    value.round
+    expression(source.scan(%r{\d+|\S})).round
   end
 
-  # expression := term (("+" | "-") term)*
+  # A sum of terms, the ones after a "-" negated.
   def expression(tokens)
-    value = term(tokens)
-    value = apply(tokens.shift, value, term(tokens)) while ["+", "-"].include?(tokens.first)
-    value
+    terms = [term(tokens)]
+    terms << (tokens.shift == "+" ? term(tokens) : -term(tokens)) while ["+", "-"].include?(tokens.first)
+    terms.sum
   end
 
-  # term := factor (("*" | "/") factor)*
+  # A product of factors, the ones after a "/" inverted.
   def term(tokens)
-    value = factor(tokens)
-    value = apply(tokens.shift, value, factor(tokens)) while ["*", "/"].include?(tokens.first)
-    value
+    factors = [factor(tokens)]
+    factors << (tokens.shift == "*" ? factor(tokens) : 1.0 / factor(tokens)) while ["*", "/"].include?(tokens.first)
+    factors.reduce(:*)
   end
 
-  # factor := "-" factor | "(" expression ")" | number
   def factor(tokens)
-    token = tokens.shift
-    case token
-    when "-"
-      -factor(tokens)
-    when "("
-      value = expression(tokens)
-      raise ArgumentError, "missing closing parenthesis" unless tokens.shift == ")"
-
-      value
-    when /\A\d/
-      Rational(token)
-    else
-      raise ArgumentError, "unexpected #{token.inspect}"
-    end
-  end
-
-  def apply(operator, left, right)
-    case operator
-    when "+" then left + right
-    when "-" then left - right
-    when "*" then left * right
-    when "/" then left / right
+    case (token = tokens.shift)
+    when "-" then -factor(tokens)
+    when "(" then expression(tokens).tap { tokens.shift } # drop the ")"
+    else token.to_i
     end
   end
 end
@@ -60,9 +37,5 @@ end
 # Usage: ruby calculator.rb "1 + 2 * 3"   or   ruby calculator.rb  (reads stdin)
 if __FILE__ == $PROGRAM_NAME
   lines = ARGV.empty? ? $stdin.each_line : [ARGV.join(" ")]
-  lines.each do |line|
-    puts Calculator.calculate(line)
-  rescue ArgumentError, ZeroDivisionError => e
-    warn "error: #{e.message}"
-  end
+  lines.each { |line| puts Calculator.calculate(line) }
 end
