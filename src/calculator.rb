@@ -1,71 +1,38 @@
-# A tiny recursive-descent arithmetic calculator (no eval, no Kernel tricks).
+# A tiny recursive-descent arithmetic calculator (no eval).
 #
-#   Calculator.calculate("2 + 3 * (4 - 1) / 2")  # => 6.5
+#   Calculator.calculate("2 + 3 * (4 - 1) / 2")  # => 7
 #
-# Grammar:
-#   expression := term (("+" | "-") term)*
-#   term       := factor (("*" | "/") factor)*
-#   factor     := ("+" | "-") factor | "(" expression ")" | number
+# Arithmetic runs on Rational, so nothing is lost between steps ("1 / 2 * 4"
+# is 2, not 0); only the final result is rounded to an Integer.
 module Calculator
-  Error = Class.new(StandardError)
+  LEVELS = [%w[+ -], %w[* /]].freeze # lowest precedence first
 
   module_function
 
-  def calculate(input)
-    tokens = tokenize(input)
-    value = expression(tokens)
-    raise Error, "unexpected #{tokens.first.inspect}" unless tokens.empty?
+  def calculate(source)
+    tokens = source.scan(%r{\d+(?:\.\d+)?|[-+*/()]|\S})
+    value = parse(tokens)
+    raise ArgumentError, "unexpected #{tokens.first.inspect}" if tokens.any?
 
+    value.round
+  end
+
+  def parse(tokens, level = 0)
+    return atom(tokens) if level == LEVELS.size
+
+    value = parse(tokens, level + 1)
+    value = value.public_send(tokens.shift, parse(tokens, level + 1)) while LEVELS[level].include?(tokens.first)
     value
   end
 
-  def tokenize(input)
-    input.scan(%r{\d+(?:\.\d+)?|[-+*/()]|\S}).map do |token|
-      next token unless token.start_with?(/\d/)
-
-      token.include?(".") ? token.to_f : token.to_i
+  def atom(tokens)
+    case (token = tokens.shift)
+    when "-" then -atom(tokens)
+    when "+" then atom(tokens)
+    when "(" then parse(tokens).tap { tokens.shift == ")" or raise ArgumentError, "missing closing parenthesis" }
+    when /\A\d/ then Rational(token)
+    else raise ArgumentError, "unexpected #{token.inspect}"
     end
-  end
-
-  def expression(tokens)
-    value = term(tokens)
-    while ["+", "-"].include?(tokens.first)
-      op = tokens.shift
-      rhs = term(tokens)
-      value = op == "+" ? value + rhs : value - rhs
-    end
-    value
-  end
-
-  def term(tokens)
-    value = factor(tokens)
-    while ["*", "/"].include?(tokens.first)
-      op = tokens.shift
-      rhs = factor(tokens)
-      raise Error, "division by zero" if op == "/" && rhs.zero?
-
-      # fdiv so that 7 / 2 is 3.5 and not Ruby's integer division 3.
-      value = op == "*" ? value * rhs : value.fdiv(rhs)
-    end
-    value
-  end
-
-  def factor(tokens)
-    case tokens.first
-    when "+" then tokens.shift and factor(tokens)
-    when "-" then tokens.shift and -factor(tokens)
-    when "(" then parenthesized(tokens)
-    when Numeric then tokens.shift
-    else raise Error, "unexpected #{tokens.first.inspect}"
-    end
-  end
-
-  def parenthesized(tokens)
-    tokens.shift
-    value = expression(tokens)
-    raise Error, "missing closing parenthesis" unless tokens.shift == ")"
-
-    value
   end
 end
 
@@ -74,7 +41,7 @@ if __FILE__ == $PROGRAM_NAME
   lines = ARGV.empty? ? $stdin.each_line : [ARGV.join(" ")]
   lines.each do |line|
     puts Calculator.calculate(line)
-  rescue Calculator::Error => e
+  rescue ArgumentError, ZeroDivisionError => e
     warn "error: #{e.message}"
   end
 end
