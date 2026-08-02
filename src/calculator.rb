@@ -2,34 +2,44 @@
 #
 #   Calculator.calculate("2 + 3 * (4 - 1) / 2")  # => 7
 #
-# Subtraction is just adding a negated term and division is just multiplying by
-# a reciprocal, so each level collects its atoms and reduces them at the end.
+# One scan pulls out the only things that matter — numbers, operators, parens —
+# and three rules walk that list following the usual precedence.
 module Calculator
   module_function
 
   def calculate(source)
-    expression(source.scan(%r{\d+|\S})).round
+    expression(source.scan(%r{\d+|[-+*/()]})).round
   end
 
-  # A sum of terms, the ones after a "-" negated.
+  # expression := term (("+" | "-") term)*
   def expression(tokens)
-    terms = [term(tokens)]
-    terms << (tokens.shift == "+" ? term(tokens) : -term(tokens)) while ["+", "-"].include?(tokens.first)
-    terms.sum
+    value = term(tokens)
+    value = apply(tokens.shift, value, term(tokens)) while ["+", "-"].include?(tokens.first)
+    value
   end
 
-  # A product of factors, the ones after a "/" inverted.
+  # term := factor (("*" | "/") factor)*
   def term(tokens)
-    factors = [factor(tokens)]
-    factors << (tokens.shift == "*" ? factor(tokens) : 1.0 / factor(tokens)) while ["*", "/"].include?(tokens.first)
-    factors.reduce(:*)
+    value = factor(tokens)
+    value = apply(tokens.shift, value, factor(tokens)) while ["*", "/"].include?(tokens.first)
+    value
   end
 
+  # factor := "-" factor | "(" expression ")" | number
   def factor(tokens)
     case (token = tokens.shift)
     when "-" then -factor(tokens)
     when "(" then expression(tokens).tap { tokens.shift } # drop the ")"
     else token.to_i
+    end
+  end
+
+  def apply(operator, left, right)
+    case operator
+    when "+" then left + right
+    when "-" then left - right
+    when "*" then left * right
+    when "/" then left.fdiv(right)
     end
   end
 end
