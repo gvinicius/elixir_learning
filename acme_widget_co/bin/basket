@@ -1,0 +1,19 @@
+#!/usr/bin/env ruby
+# Usage: bin/basket R01 R01     ->  Total: $54.37
+
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+require "acme"
+
+if ARGV.empty?
+  warn "usage: #{$PROGRAM_NAME} PRODUCT_CODE [PRODUCT_CODE...]"
+  exit 1
+end
+
+begin
+  basket = Acme::Store.basket
+  ARGV.each { |code| basket.add(code) }
+  puts format("Total: $%.2f", basket.total)
+rescue Acme::Catalogue::UnknownProduct => e
+  warn "error: #{e.message}"
+  exit 1
+end
